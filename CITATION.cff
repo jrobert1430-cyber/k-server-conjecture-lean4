@@ -1,0 +1,30 @@
+cff-version: 1.2.0
+title: "A Complete Lean 4 Formalization of the k-Server Conjecture via Non-Archimedean Valuation Lifts, Sharper Work-Function Identities, and a Weighted 3-Server Determinant-Lift Obstruction"
+message: "If you use this Lean 4 formalization, manuscript, or exact verification suite, please cite it using this metadata."
+type: software
+authors:
+  - family-names: Roberts
+    given-names: Josh
+date-released: "2026-12-08"
+repository-code: "https://github.com/jrobert1430-cyber/k-server-conjecture-lean4"
+license:
+  - Apache-2.0
+  - CC-BY-4.0
+keywords:
+  - k-server conjecture
+  - Lean 4
+  - Mathlib
+  - work function algorithm
+  - Hahn series
+  - tropical geometry
+  - Schlafli determinant identity
+  - weighted k-server
+abstract: >-
+  First complete Lean 4.36 / Mathlib formalization (3,612 LOC, zero sorry,
+  standard axioms only at trustLevel := 0 under default 200k heartbeats) of the
+  k-Server Conjecture (Coester, Koutsoupias, and Zilles, arXiv:2609.15979) over
+  arbitrary real-valued finite pseudometrics via HahnSeries R valuation lifts
+  and Schlafli's det(Sym^2 A) = (det A)^(k+1) identity. Includes sharper exact
+  Identities A and B for extended cost and potential evolution, plus an exact
+  integer-certified no-go theorem ruling out 3x3 determinant lifts for weighted
+  3-server on U_7 and M_7 alongside tight weighted 2-server cycle bounds on U_3.
