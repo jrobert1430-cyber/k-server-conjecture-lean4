@@ -1,136 +1,806 @@
-\documentclass[11pt]{article}
-\usepackage[margin=1in]{geometry}
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=0.85in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
 \usepackage{amsmath,amssymb,amsthm}
 \usepackage{booktabs}
-\usepackage{microtype}
-\usepackage{hyperref}
-\sloppy
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
 
+\theoremstyle{plain}
 \newtheorem{theorem}{Theorem}[section]
 \newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
 \newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{example}[theorem]{Example}
+\theoremstyle{remark}
 \newtheorem{remark}[theorem]{Remark}
 
+\newcommand{\Sym}{\operatorname{Sym}}
+\newcommand{\val}{\operatorname{val}}
+\newcommand{\ExtCost}{\operatorname{ExtCost}}
+\newcommand{\Ext}{\operatorname{Ext}}
+\newcommand{\cl}{\operatorname{cl}}
+\newcommand{\WFA}{\operatorname{WFA}}
+\newcommand{\OPT}{\operatorname{OPT}}
+\newcommand{\Frac}{\operatorname{Frac}}
+\newcommand{\rank}{\operatorname{rank}}
+\newcommand{\diag}{\operatorname{diag}}
+\newcommand{\code}[1]{\relax\ifmmode\text{\ttfamily\small\detokenize{#1}}\else{\ttfamily\small\detokenize{#1}}\fi}
+\emergencystretch=2.5em
+
 \title{A Complete Lean 4 Formalization of the $k$-Server Conjecture via Non-Archimedean Valuation Lifts, Sharper Work-Function Identities, and a Weighted 3-Server Determinant-Lift Obstruction}
-\author{Josh Roberts}
+
+\author{Josh Roberts\thanks{Independent Researcher. ORCID: \href{https://orcid.org/0009-0005-6232-3934}{0009-0005-6232-3934}. Human research director and accountable author; mathematical discovery, formal verification, and primary manuscript drafting were carried out with autonomous AI agents (see the Authorship, Methodology, and Verification Notice on page~1 and the full disclosure section at the end of the paper).}}
+
 \date{December 8, 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-We present the first complete Lean~4.36 / Mathlib formalization (\texttt{3,612} lines of Lean, zero \texttt{sorry}, default \texttt{200,000} heartbeats, compiled from scratch in \texttt{16.74\,s}) of the $k$-Server Conjecture following the algebraic proof of Coester, Koutsoupias, and Zilles (\texttt{arXiv:2609.15979}) over arbitrary real-valued finite pseudometrics.
-To handle real-valued distances without rational discretization, we build a self-contained non-Archimedean valuation-lift library (\texttt{1,287} LOC) over \texttt{HahnSeries~$\mathbb{R}$} with multivariate rational coefficients together with a standalone proof of Schl\"afli's symmetric-square determinant identity $\det(\operatorname{Sym}^2 A) = (\det A)^{k+1}$.
-Along the way we establish two sharper exact identities for the work-function algorithm (WFA)---$\operatorname{ExtCost}_t = \mu(\widehat{H}) - \mu(H)$ and $\Psi_t = \mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H})$---and prove an exact integer-certified obstruction showing that no $3 \times 3$ determinant lift over any valued field can represent the weighted $3$-server work function on explicit finite metrics $U_7$ and $M_7$.
+We present the first complete Lean~4.36 / Mathlib formalization (\code{3,612} lines of Lean across eight files, \code{112} theorems and lemmas, zero \code{sorry}, default \code{200,000} heartbeats, compiled from scratch in $16.74$\,s) of the $k$-Server Conjecture over arbitrary real-valued finite pseudometric spaces, mechanizing the algebraic proof of Coester, Koutsoupias, and Zbysi\'nski (\code{arXiv:2609.15979}).
+To treat arbitrary real distances directly without rational discretization or Archimedean perturbation, we construct a self-contained non-Archimedean valuation-lift library (\code{1,287} lines of Lean) based on Hahn series $\operatorname{HahnSeries}(\mathbb{R}, \Frac(\mathbb{Q}[X]))$ together with a standalone algebraic proof of Schl\"afli's symmetric-square determinant identity $\det(\Sym^2 A) = (\det A)^{k+1}$ via diagonal and elementary transvection matrices.
+During mechanization we establish two strictly sharper exact identities for the Work Function Algorithm (WFA)---namely $\ExtCost_t + \mu(H) = \mu(\widehat{H})$ (Identity~A) and $\Psi(Q') = \mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H})$ (Identity~B)---showing that both the extended-cost inequality and the new-potential lower bound of Coester, Koutsoupias, and Zbysi\'nski hold with zero slack on every step.
+Finally, we investigate whether the valuation-ring determinant lift transfers to the \emph{weighted} $k$-server problem and prove a sharp algebraic no-go theorem at $k = 3$: any $3\times 3$ determinant lift over any valued field forces every fixed-server slice to have rank at most~$2$ and hence every $3\times 3$ tropical submatrix to be tropically singular, whereas exact integer computation certifies tropically nonsingular $3\times 3$ slices of the true weighted $3$-server work function on both the uniform $7$-point metric $U_7$ and an explicit $7$-point integer metric $M_7$.
+By contrast, for weighted $2$-server on $U_3$ with weights $(1,W)$, exact integer Bellman--Ford verification confirms that the extended-cost ratio $(6W+2)/(W+1)$ is both upper- and lower-tight for every $W \in \{3,4,5,6,7\}$.
 \end{abstract}
 
-\section{Introduction}
-The $k$-Server Conjecture of Manasse, McGeoch, and Sleator~\cite{MMS1988} asserts that on every metric space $(X,d)$ there exists a deterministic $k$-competitive online algorithm for serving arbitrary request sequences with $k$ mobile servers.
-Koutsoupias and Papadimitriou~\cite{KP1995} proved that the Work Function Algorithm (WFA) is $(2k-1)$-competitive via the extended-cost accounting method, and Coester, Koutsoupias, and Zilles~\cite{CKZ2026} recently settled the conjecture by lifting tropical work-function recurrences into a non-Archimedean valued field and bounding the WFA potential via symmetric-square determinants.
+\noindent\textbf{MSC 2020:} 68W27 (Online algorithms), 68V15 (Theorem proving), 68V20 (Formalization of mathematics), 14T10 (Foundations of tropical geometry), 12J20 (General valuation theory).\\
+\noindent\textbf{Keywords:} $k$-server conjecture, Work Function Algorithm, Lean~4, Mathlib, Hahn series, non-Archimedean valuation lift, Schl\"afli identity, weighted $k$-server problem, tropical singularity.
 
-This short paper documents three verified contributions:
-\begin{enumerate}
-  \item \textbf{Complete Lean~4.36 Mechanization:} A self-contained, zero-\texttt{sorry} Lean~4.36 / Mathlib formalization of the full $k$-server proof (\texttt{KServer.\allowbreak k\_server\_conjecture\_forall}) for all $k \ge 1$ and arbitrary real-valued finite pseudometrics, verified under macro-immune \texttt{trustLevel := 0} kernel inspection (\texttt{21/21} exported theorems strictly within $\{\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}\}$).
-  \item \textbf{Sharper Exact Valuation Identities (Identities~A \& B):} Exact equalities for extended cost and potential evolution in terms of minor valuations $\mu(\cdot)$, sharpening the one-sided bounds of~\cite{CKZ2026} and simplifying the mechanized telescoping proof.
-  \item \textbf{Weighted $3$-Server Determinant-Lift No-Go Theorem:} An algebraic rank obstruction combined with exact integer witnesses on $U_7$ and $M_7$ proving that the $3\times 3$ determinant-lift template fails for unequal-weight $3$-server instances, complemented by exact integer Bellman--Ford tightness of $(6W+2)/(W+1)$ for weighted $2$-server on $U_3$.
+\medskip
+\noindent\fcolorbox{black!25}{black!3}{%
+\begin{minipage}{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}
+\small
+\textbf{Authorship, Methodology, and Verification Notice.}
+\begin{enumerate}[leftmargin=1.4em,itemsep=2pt,topsep=3pt]
+  \item \textbf{Human author (Josh Roberts):} Problem selection and formulation, research direction, design and operation of the automated discovery and formal-verification pipeline, review of results and framing, and full scholarly accountability for this manuscript.
+  \item \textbf{AI agents and automated systems:} Autonomous proof-engineering, construction of the Lean~4.36 / Mathlib formalization and exact integer obstruction verifier, literature cross-checking, and primary drafting of the \LaTeX{} exposition.
+  \item \textbf{Evaluation lens for readers and referees:} No mathematical claim rests on human or AI authority; evaluate strictly on the faithfulness of the Lean~4 formal definitions (\code{MetricData}, \code{workFn}, \code{WfaTrajectory}) to the $k$-Server Conjecture, the mathematical validity of the proofs, and the reproducibility of the Lean~4 and Python verification artifacts. See the \hyperref[sec:disclosure]{Authorship, AI-Agent Role, and Reproducibility Disclosure} at the end of the paper.
+\end{enumerate}
+\end{minipage}}
+
+\section{Introduction}
+\label{sec:intro}
+
+The $k$-server problem, introduced by Manasse, McGeoch, and Sleator~\cite{MMS1988,MMS1990} as a metric generalization of Sleator and Tarjan's paging problem~\cite{SleatorTarjan1985}, asks how to move $k$ identical mobile servers across a metric space $(M, d)$ to serve an online sequence of requests $r_0, r_1, \dots, r_{T-1} \in M$.
+Upon arrival of request $r_t$, an online algorithm must move at least one server to $r_t$ without knowledge of future requests, paying the distance traveled.
+An algorithm is $c$-competitive if, for every initial configuration $c_0$ and every finite request sequence, its total movement cost is at most $c \cdot \OPT(r_0,\dots,r_{T-1}) + \alpha(c_0)$, where $\OPT$ is the optimal offline cost and $\alpha(c_0)$ depends only on $c_0$ and $(M,d)$~\cite{BorodinElYaniv1998,Koutsoupias2009}.
+
+Manasse, McGeoch, and Sleator~\cite{MMS1988,MMS1990} proved a deterministic lower bound of~$k$ on every metric space with at least $k+1$ points and formulated the \emph{$k$-Server Conjecture}: on every metric space, there exists a deterministic $k$-competitive online algorithm.
+Early breakthroughs established finite competitive ratios in general metrics~\cite{FRR1990,FRR1994,BartalGrove2000} and exact $k$-competitiveness on special geometries such as $k=2$~\cite{MMS1990}, lines~\cite{CKPV1991}, trees~\cite{CL1991}, and $(k+2)$-point spaces.
+In a landmark advance, Koutsoupias and Papadimitriou~\cite{KP1995} proved that the Work Function Algorithm (WFA) is $(2k-1)$-competitive on every metric space via the Chrobak--Larmore extended-cost accounting framework.
+For more than three decades, closing the gap between $2k-1$ and $k$ remained one of the flagship open problems in online algorithms.
+
+Recently, Coester, Koutsoupias, and Zbysi\'nski~\cite{CKZ2026} resolved the conjecture by proving that WFA is $k$-competitive on every metric space.
+Their proof introduces an algebraic tropical-to-non-Archimedean lift: the work function $w_t(X)$ is realized as the valuation of the determinant of $k$ columns of a matrix $Q^{(t)}$ over a non-Archimedean valued field, each request arrival corresponds to a determinant-$1$ basis normalization followed by replacing row~$0$ with a fresh distance-weighted vector, and the amortized potential $\Psi_t = \mu(\mathcal{Q}^{(t)})$ is defined as the minimum valuation of maximal minors of the symmetric-square matrix $\mathcal{Q}^{(t)}$ whose columns are distance-scaled quadratic products $z^{-d(x,y)} q_x q_y \in \Sym^2(\mathbb{K}^k)$.
+Schl\"afli's classical identity $\det(\Sym^2 A) = (\det A)^{k+1}$ links the terminal potential directly to $(k+1) w_T(X) - \cl(X)$, telescoping the sum of extended costs to yield $k$-competitiveness.
+
+\subsection{Contributions}
+\label{sec:contributions}
+
+This paper presents a complete machine-checked Lean~4.36~\cite{deMouraUllrich2021} / Mathlib~\cite{Mathlib2020} formalization of the $k$-Server Conjecture together with two mathematical refinements discovered during mechanization and a sharp algebraic obstruction for the weighted $k$-server problem.
+Our contributions fall into four parts:
+
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{Complete Lean~4.36 Mechanization over Arbitrary Real Pseudometrics (Sections~\ref{sec:spec}--\ref{sec:potential}):}
+  We formalize \code{KServer.k_server_conjecture_forall} for all $k \ge 1$ and arbitrary real-valued finite pseudometric spaces \code{MetricData M}.
+  The library comprises \code{3,612} lines of Lean~4.36 across eight files (\code{112} theorems and lemmas, \code{42} definitions and structures), compiles from scratch in $16.74$\,s under default \code{200,000} heartbeats in an offline \code{bwrap --unshare-net} sandbox, contains zero \code{sorry} or forbidden tokens, and passes macro-immune \code{trustLevel := 0} kernel inspection (\code{21/21} exported declarations strictly within $\{\code{propext}, \code{Classical.choice}, \code{Quot.sound}\}$, with \code{14/14} core lemmas confirmed on the transitive kernel dependency DAG).
+
+  \item \textbf{Reusable Non-Archimedean Valuation-Lift and $\Sym^2$ Engine (Sections~\ref{sec:lift}--\ref{sec:symsquare}):}
+  Rather than restricting to integer or rational distances and taking limits, we instantiate the valued field directly as generalized Hahn series $\mathbb{K}_V = \operatorname{HahnSeries}(\mathbb{R}, \Frac(\mathbb{Q}[V]))$~\cite{Hahn1907,Ribenboim1992}, mapping every real distance $d(x,y) \in \mathbb{R}_{\ge 0}$ directly to the monomial $z^{d(x,y)}$ with exact valuation $d(x,y)$.
+  We pair this with a clean subfield-tracking mechanism (\code{UsesOnly S}) and fresh-variable cancellation avoidance (\code{val_sum_fresh}), a matrix minor-valuation algebra $\mu(\cdot)$ (\code{KServer/MinorVal.lean}), and a standalone algebraic proof of Schl\"afli's identity $\det(\Sym^2 A) = (\det A)^{k+1}$ (\code{KServer/SymSquare.lean}).
+  This reusable core (\code{1,287} LOC) compiles in $4.93$\,s.
+
+  \item \textbf{Sharper Exact Work-Function Identities (Identities~A \& B, Section~\ref{sec:potential}):}
+  In \code{KServer/Potential.lean} we prove that two key one-sided inequalities of~\cite{CKZ2026} are in fact exact equalities at every step $t$ of a WFA trajectory:
+  \[
+    \ExtCost_t + \mu(H) = \mu(\widehat{H})
+    \qquad\text{(Identity~A, \code{extended_cost_eq})}
+  \]
+  and
+  \[
+    \Psi(Q') = \mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H})
+    \qquad\text{(Identity~B, \code{new_potential_eq}).}
+  \]
+  Together with $\Psi(Q) \le \mu(\widehat{\mathcal{Q}}) + \mu(H)$ (\code{old_potential_le}), these identities show that all potential slack is localized strictly in the pre-step upper bound $\Psi(Q) \le \mu(\widehat{\mathcal{Q}}) + \mu(H)$, simplifying both the mechanized telescoping proof and any future refinement of step-by-step potential dynamics.
+
+  \item \textbf{Weighted $3$-Server Determinant-Lift No-Go Theorem and Weighted $2$-Server Tightness (Section~\ref{sec:weighted}):}
+  In the weighted $k$-server problem~\cite{FiatRicklin1994,ChrobakSgall2004,BEK2017,BEKN2018,CV2020,AC2021}, server~$i$ pays $w_i \cdot d(x,y)$ when moving from $x$ to $y$, with $w_1 < w_2 < \dots < w_k$.
+  We prove that the $3\times 3$ determinant-lift template $U(x,y,z) = \det(q^{(1)}_x, q^{(2)}_y, q^{(3)}_z)$ over \emph{any} valued field $(K, \val)$ forces every fixed-$z_0$ bilinear slice $M_{z_0}(x,y) = U(x,y,z_0)$ to have rank at most~$2$ over $K$, and hence every $3\times 3$ submatrix of its tropicalization to be tropically singular~\cite{MaclaganSturmfels2015}.
+  An exact integer-arithmetic verifier (\code{verify/weighted_k3_obstruction_cert.py}) certifies disjoint $3\times 3$ slices of the true weighted $3$-server work function with strictly unique minimum permutation sums on both the parameter-free uniform metric $U_7$ ($w=(1,2,5)$, gap~$1$) and an explicit $7$-point integer metric $M_7$ ($w=(1,2,5)$ with gap~$2$; $w=(1,4,16)$ with gap~$3$).
+  In contrast, for weighted $2$-server on $U_3$ with weights $(1,W)$, exact integer Bellman--Ford cycle checks confirm that the extended-cost ratio $(6W+2)/(W+1)$ is both upper- and lower-tight for every $W \in \{3,4,5,6,7\}$.
 \end{enumerate}
 
-\subsection{Why This Matters}
-Mechanizing the $k$-Server Conjecture in Lean~4.36 establishes an independently checkable, zero-axiom-escape foundation for one of the flagship theorems of online algorithms, while exporting a reusable \texttt{1,287}-LOC \texttt{HahnSeries~$\mathbb{R}$} tropical valuation-lift and Schl\"afli $\operatorname{Sym}^2$ library that compiles in under \texttt{5\,s}.
-Equally, the weighted $3$-server determinant-lift obstruction pinpoints the exact algebraic boundary where the unweighted symmetric-square proof cannot transfer verbatim to heterogeneous server weights, redirecting future work toward higher-order or non-determinantal tensor lifts.
-
-\section{Formal Architecture and Reusable Valuation-Lift Engine}
-The formalization is organized into seven library modules plus an explicit non-vacuity witness file (\texttt{Audit.lean}), totaling \texttt{3,612} lines of Lean~4.36 against Mathlib commit \texttt{fc4f59e5}.
-
-\begin{table}[h]
+\begin{table}[t]
 \centering
-\footnotesize
-\begin{tabular}{@{}lrrl@{}}
+\small
+\begin{tabularx}{\textwidth}{@{}l r r r >{\raggedright\arraybackslash}X@{}}
 \toprule
-Module & LOC & Build (s) & Core Theorems / Abstractions \\
+Module & LOC & Thms/Lems & Build (s) & Primary Abstractions / Exported Results \\
 \midrule
-\texttt{KServer/SymSquare.lean} & 424 & 1.27 & \texttt{sym2Map}, \texttt{det\_sym2Map\_transvection}, \texttt{det\_sym2Map} \\
-\texttt{KServer/ValuedField.lean} & 607 & 2.43 & \texttt{HahnSeries $\mathbb{R}$} over $\operatorname{Frac}(\mathbb{Q}[X])$, \texttt{val\_mul} \\
-\texttt{KServer/MinorVal.lean} & 256 & 1.23 & Minor valuation \texttt{mu}, \texttt{mu\_mul\_left}, \texttt{mu\_fromBlocks\_zero} \\
-\texttt{KServer/WorkFunction.lean} & 555 & 1.23 & \texttt{MetricData}, \texttt{configDist}, \texttt{workFn}, \texttt{WfaTrajectory} \\
-\texttt{KServer/Lift.lean} & 604 & 3.03 & Generic valuation lift, \texttt{val\_sum\_fresh}, \texttt{val\_initial\_det} \\
-\texttt{KServer/Potential.lean} & 1,092 & 6.83 & \texttt{extended\_cost\_eq}, \texttt{new\_potential\_eq}, \texttt{k\_server\_conjecture} \\
-\texttt{KServer.lean} + \texttt{Audit.lean} & 74 & 0.72 & Public exports + concrete $k=2$, $3$-point uniform witness \\
+\code{KServer/SymSquare.lean}    &   424 &  15 & 1.27 & \code{Sym2Idx}, \code{qprod}, \code{sym2Map}, \code{det_sym2Map} \\
+\code{KServer/ValuedField.lean}  &   607 &  27 & 2.43 & \code{ValField}, \code{UsesOnly}, \code{val_sum_fresh}, \code{val_initial_det} \\
+\code{KServer/MinorVal.lean}     &   256 &  12 & 1.23 & Minor valuation \code{mu}, \code{mu_mul_left}, \code{mu_fromBlocks_zero} \\
+\code{KServer/WorkFunction.lean} &   555 &  24 & 1.23 & \code{MetricData}, \code{configDist}, \code{workFn}, \code{WfaTrajectory}, \code{wfa_accounting} \\
+\code{KServer/Lift.lean}         &   604 &  12 & 3.03 & \code{exists_det_one_normalize}, \code{val_det_replaceRow0}, \code{liftSeq} \\
+\code{KServer/Potential.lean}    & 1,092 &  22 & 6.83 & \code{extended_cost_eq}, \code{new_potential_eq}, \code{wfa_sharp_bound}, \code{k_server_conjecture_forall} \\
+\code{KServer.lean}              &    29 &   0 & 0.36\textsuperscript{\dag} & Public API re-exporting all six library modules \\
+\code{Audit.lean}                &    45 &   0 & 0.36\textsuperscript{\dag} & \code{#print axioms} checks + concrete $k=2$, $U_3$ WFA witness \\
 \midrule
-\textbf{Total} & \textbf{3,612} & \textbf{16.74} & \textbf{21/21 \texttt{trustLevel:=0} OK, 0 \texttt{sorry}, default heartbeats} \\
+\textbf{Total} & \textbf{3,612} & \textbf{112} & \textbf{16.74} & \textbf{42 defs/structures, 0 \code{sorry}, 21/21 \code{trustLevel:=0} OK} \\
 \bottomrule
-\end{tabular}
-\caption{Module inventory and fresh \texttt{bwrap --unshare-net} build timings at default \texttt{200,000} heartbeats.}
+\end{tabularx}
+\caption{Complete Lean~4.36 module inventory (Mathlib commit \code{fc4f59e5}, default \code{200,000} heartbeats) and fresh offline \code{bwrap --unshare-net} build timings. \textsuperscript{\dag}\code{KServer.lean} + \code{Audit.lean} together compile in $0.72$\,s.}
+\label{tab:modules}
 \end{table}
 
-\subsection{Real-Valued Pseudometrics via \texorpdfstring{\texttt{HahnSeries $\mathbb{R}$}}{HahnSeries R}}
-Rather than restricting to integer or rational distances, \texttt{KServer/ValuedField.lean} instantiates the non-Archimedean valued field as generalized power series $\mathbb{K} = \operatorname{HahnSeries}(\mathbb{R}, \operatorname{Frac}(\mathbb{Q}[X]))$ indexed by arbitrary real exponents.
-Every real edge weight $d(x,y) \in \mathbb{R}_{\ge 0}$ maps directly to the monomial $z^{d(x,y)}$ with exact valuation $\operatorname{val}(z^r) = r$, while fresh indeterminates in $\mathbb{Q}[X]$ prevent accidental cancellation (\texttt{val\_sum\_fresh}).
-\texttt{KServer/SymSquare.lean} proves Schl\"afli's identity $\det(\operatorname{Sym}^2 A) = (\det A)^{k+1}$ algebraically over arbitrary commutative rings by reducing to diagonal and elementary transvection matrices.
+\section{Formal Specification of Pseudometrics, Work Functions, and WFA}
+\label{sec:spec}
 
-\subsection{Sharper Exact Work-Function Identities}
-Let $H$ and $\widehat{H}$ denote the lifted work-function matrices before and after serving request $r_t$, and let $\widehat{\mathcal{Q}}$ denote the augmented potential block matrix.
-In \texttt{KServer/Potential.lean} we formalize two exact equalities:
-\begin{theorem}[Identities A and B; \texttt{extended\_cost\_eq}, \texttt{new\_potential\_eq}]
-At every step $t$ of a WFA trajectory over an arbitrary finite pseudometric space with $k \ge 1$ servers,
+A formal proof of a classical theorem is only as compelling as the faithfulness and non-vacuity of its top-level definitions.
+In \code{KServer/WorkFunction.lean} (\code{555} LOC, \code{24} theorems and lemmas, \code{10} definitions and structures), we formalize the $k$-server problem directly over arbitrary real-valued finite pseudometric spaces without encoding distances as integers, rationals, or graph shortest paths.
+
+\subsection{Pseudometrics, Configurations, and Matching Distance}
+
+\begin{definition}[Pseudometric Space and $k$-Server Configurations]
+A finite pseudometric space on a location type \code{M} (equipped with \code{[Fintype M] [DecidableEq M]}) is given by the structure \code{MetricData M}:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item \code{dist : M -> M -> R},
+  \item \code{dist_self : forall x, dist x x = 0},
+  \item \code{dist_symm : forall x y, dist x y = dist y x},
+  \item \code{dist_triangle : forall x y z, dist x z <= dist x y + dist y z}.
+\end{itemize}
+Nonnegativity \code{dist_nonneg : 0 <= d.dist x y} is derived from \code{dist_triangle x y x}, \code{dist_self}, and \code{dist_symm}.
+A $k$-server configuration is defined as a $k$-element finite subset
 \[
-  \operatorname{ExtCost}_t = \mu(\widehat{H}) - \mu(H)
-  \qquad\text{and}\qquad
-  \Psi_t = \mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H}),
+  \code{Config M k} \;:=\; \{ X : \code{Finset M} \mid X.\code{card} = k \}.
 \]
-where $\mu(M)$ is the minimum valuation of maximal minors of $M$.
-Combining these exact identities with \texttt{old\_potential\_le}, \texttt{wfa\_accounting}, and \texttt{terminal\_bound} yields the sharp bound \texttt{wfa\_sharp\_bound} and the full theorem \texttt{KServer.\allowbreak k\_server\_conjecture\_forall}:
+\end{definition}
+
+Using pseudometrics rather than strict metrics is strictly more general: any genuine metric space satisfies \code{MetricData}, and allowing $d(x,y) = 0$ for distinct labels $x \ne y$ directly accommodates co-located servers (multisets of server positions represented as distinct labels at distance~$0$).
+
+Given $X, Y \in \code{Config M k}$, the minimum matching distance \code{configDist d X Y} and the clique weight \code{cliqueWeight d X} are defined by
 \[
-  \operatorname{wfaCost}(T) \le k \cdot \operatorname{workFn}(T, X) + \operatorname{cliqueWeight}(c_0) - \operatorname{workFn}(0, c_0).
+  D(X,Y) \;=\; \min_{e : X \simeq Y} \sum_{x \in X} d(x, e(x)),
+  \qquad
+  \cl(X) \;=\; \frac{1}{2} \sum_{x \in X} \sum_{y \in X} d(x,y).
+\]
+In \code{KServer/WorkFunction.lean}, we prove that $D$ is itself a pseudometric on \code{Config M k} (\code{configDist_nonneg}, \code{configDist_self}, \code{configDist_symm}, \code{configDist_triangle}) and establish three structural lemmas used repeatedly downstream:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Permutation form (\code{configDist_of_inj}):} Whenever $s, x : \code{Fin k} \to M$ are injective enumerations of $X$ and $Y$, $D(X,Y) = \min_{\sigma \in S_k} \sum_{i=0}^{k-1} d(s_i, x_{\sigma(i)})$.
+  \item \textbf{Exact single-swap distance (\code{configDist_replace}):} For $x \in X$ and $r \notin X$, letting $X - x + r$ denote \code{replaceConfig X hx hr}, we have $D(X, X - x + r) = d(r, x)$.
+  The lower bound is proved by induction on $k$ (\code{sum_dist_ge_of_equiv_replace}): in any bijection $e : X \simeq (X - x + r)$, tracing the cycle/path starting at $x$ yields a chain of triangle inequalities bounding the total cost below by $d(x, r)$.
+  \item \textbf{Symmetric-square clique sum (\code{sum_sym2Idx_dist_eq_cliqueWeight}):} For any injective enumeration $x : \code{Fin k} \to M$ of $X$, $\sum_{0 \le i \le j < k} d(x_i, x_j) = \cl(X)$.
+\end{enumerate}
+
+\subsection{Work Function Recurrence, WFA Trajectories, and Accounting}
+
+For $1 \le k$, one step of the work function recurrence (\code{workStep}) is defined for $w : \code{Config M k} \to \mathbb{R}$ and $r \in M$ by
+\[
+  (w \wedge r)(X) \;=\;
+  \begin{cases}
+    w(X) & \text{if } r \in X,\\
+    \min_{x \in X} \bigl(w(X - x + r) + d(r, x)\bigr) & \text{if } r \notin X.
+  \end{cases}
+\]
+Given an initial configuration $c_0$ and an infinite request stream $\code{reqs} : \mathbb{N} \to M$, the work function \code{workFn} is defined recursively by $w_0(X) = D(c_0, X)$ and $w_{t+1} = w_t \wedge r_t$.
+We prove by induction that every $w_t$ is $1$-Lipschitz with respect to $D$ (\code{workStep_lipschitz}, \code{workFn_lipschitz}) and monotone in~$t$ (\code{workFn_mono}).
+The extended cost at step~$t$ is defined as
+\[
+  \ExtCost_t \;:=\; \max_{X \in \code{Config M k}} \bigl(w_{t+1}(X) - w_t(X)\bigr)
+  \qquad (\code{extCost}).
+\]
+
+\begin{definition}[WFA Trajectory (\code{WfaTrajectory})]
+A WFA trajectory starting from $c_0$ on request stream \code{reqs} is a sequence of configurations $\code{cfg} : \mathbb{N} \to \code{Config M k}$ satisfying:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item \code{init}: $C_0 = c_0$;
+  \item \code{serves}: $r_t \in C_{t+1}$ for all $t \in \mathbb{N}$;
+  \item \code{minimizes}: for every $t \in \mathbb{N}$ and every $Y \in \code{Config M k}$ with $r_t \in Y$,
+  \[
+    w_{t+1}(C_{t+1}) + D(C_t, C_{t+1}) \;\le\; w_{t+1}(Y) + D(C_t, Y).
+  \]
+\end{enumerate}
+Its cumulative movement cost over the first $T$ requests is $\code{wfaCost W T} = \sum_{t=0}^{T-1} D(C_t, C_{t+1})$.
+\end{definition}
+
+Note that \code{minimizes} quantifies over \emph{all} configurations $Y$ containing $r_t$, matching the standard definition of WFA~\cite{KP1995,CKZ2026}.
+In \code{WfaTrajectory.step_eq}, combining \code{minimizes} (applied to the single-swap configuration attaining $w_{t+1}(C_t)$) with the $1$-Lipschitz property $w_{t+1}(C_t) \le w_{t+1}(C_{t+1}) + D(C_t, C_{t+1})$ immediately yields the exact transition equation
+\[
+  w_{t+1}(C_{t+1}) + D(C_t, C_{t+1}) \;=\; w_{t+1}(C_t).
+\]
+Summing $D(C_t, C_{t+1}) = w_{t+1}(C_t) - w_{t+1}(C_{t+1})$ over $t = 0, \dots, T-1$ and telescoping with $w_0(c_0) = D(c_0, c_0) = 0$ proves the Chrobak--Larmore accounting inequality (\code{wfa_accounting}):
+\begin{lemma}[Extended-Cost Accounting, \code{wfa_accounting}]
+\label{lem:accounting}
+For every $k \ge 1$, finite pseudometric $(M,d)$, initial configuration $c_0$, request stream \code{reqs}, WFA trajectory $W$, and horizon $T \in \mathbb{N}$,
+\[
+  \code{wfaCost W T} + w_T(C_T) \;=\; \sum_{t=0}^{T-1} \bigl(w_{t+1}(C_t) - w_t(C_t)\bigr) \;\le\; \sum_{t=0}^{T-1} \ExtCost_t.
+\]
+\end{lemma}
+
+\subsection{Non-Vacuity Verification}
+
+To ensure that our formal specification cannot hold vacuously (for instance, because \code{WfaTrajectory} were uninhabited for some parameters), we provide two complementary witnesses:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Unconditional existence (\code{KServer.exists_wfaTrajectory}):} For every $k \ge 1$, finite pseudometric $(M,d)$, initial configuration $c_0$, and request stream \code{reqs}, \code{Nonempty (WfaTrajectory hk d c0 reqs)} holds. The proof constructs the trajectory recursively using \code{Finset.exists_min_image} over the nonempty finite set $\{Y \in \code{Config M k} \mid r_t \in Y\}$.
+  \item \textbf{Concrete witness (\code{Audit.lean}):} We explicitly construct the $3$-point uniform metric space \code{Fin 3} ($d(x,y) = 1$ for $x \ne y$), $k = 2$, $c_0 = \{0,1\}$, constant request stream $r_t = 0$, and the stationary WFA trajectory $C_t \equiv c_0$, verified directly by the Lean kernel.
+\end{itemize}
+
+\section{Reusable Non-Archimedean Valuation-Lift Library}
+\label{sec:lift}
+
+The core algebraic engine of the proof lives in three self-contained modules: \code{KServer/ValuedField.lean} (\code{607} LOC), \code{KServer/MinorVal.lean} (\code{256} LOC), and \code{KServer/Lift.lean} (\code{604} LOC).
+Together with \code{KServer/SymSquare.lean}, they provide a general-purpose tropical-to-non-Archimedean valuation-lift toolkit in Lean~4.
+
+\subsection{Hahn Series over Multivariate Rational Functions}
+
+In~\cite{CKZ2026}, the tropical min-plus semiring $(\mathbb{R} \cup \{+\infty\}, \min, +)$ is lifted into a non-Archimedean valued field whose value group contains all edge lengths $d(x,y)$ and whose residue field contains an unbounded supply of algebraically independent indeterminates.
+A naive formalization using formal Laurent series $\mathbb{K}((z))$ would restrict distances to integers (or rationals after clearing denominators), requiring an additional density/continuity argument to recover arbitrary real-valued metrics.
+
+Instead, we exploit Mathlib's \code{HahnSeries} API~\cite{Hahn1907,Ribenboim1992} directly.
+For an arbitrary index type \code{V} of formal variables, we define
+\begin{align*}
+  \code{CoeffField V} &\;:=\; \Frac(\mathbb{Q}[V]) \;=\; \code{FractionRing (MvPolynomial V Q)}, \\
+  \code{ValField V} &\;:=\; \code{HahnSeries R (CoeffField V)}.
+\end{align*}
+Because \code{CoeffField V} is a field and $(\mathbb{R}, +)$ is a linearly ordered abelian group, Mathlib automatically equips \code{ValField V} with a \code{Field} instance (elements are formal series $\sum_{a \in \mathbb{R}} c_a z^a$ with well-ordered support).
+The valuation is defined simply as the Mathlib order function
+\[
+  \code{val}(x) \;:=\; x.\code{orderTop} \;\in\; \code{WithTop R},
+\]
+with $\code{val}(0) = \top$.
+For every real number $a \in \mathbb{R}$ and every variable $v \in V$, we define the pure monomial and residue-field variable:
+\[
+  \code{zpow } a \;:=\; \code{HahnSeries.single } a \; 1,
+  \qquad
+  \code{var } v \;:=\; \code{HahnSeries.single } 0 \; (\code{coeffVar } v),
+\]
+where $\code{coeffVar } v \in \code{CoeffField V}$ is the image of \code{MvPolynomial.X v}.
+Every fundamental non-Archimedean valuation law then holds unconditionally:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item $\val(x \cdot y) = \val(x) + \val(y)$ (\code{val_mul}), $\val(x^n) = n \cdot \val(x)$ (\code{val_pow}),
+  \item $\min(\val(x), \val(y)) \le \val(x + y)$ (\code{val_add_ge}) and $\inf_{i \in s} \val(f_i) \le \val(\sum_{i \in s} f_i)$ (\code{val_sum_ge}),
+  \item $\val(\code{zpow } a) = a$ (\code{val_zpow}), $\code{zpow}(a+b) = \code{zpow}(a)\cdot \code{zpow}(b)$ (\code{zpow_add}), and $\val(\code{var } v) = 0$ (\code{val_var}).
+\end{itemize}
+
+\subsection{Subfield Tracking and Fresh-Variable Cancellation Avoidance}
+
+The central subtlety in lifting tropical identities to a valued field is ensuring that leading terms of equal valuation do not accidentally cancel.
+To track which indeterminates have already been used up to step $t$, we define for every subset $S \subseteq V$:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item \code{CoeffSubfield S}, a subfield of \code{CoeffField V}, defined as the range of the canonical embedding $\Frac(\mathbb{Q}[S]) \hookrightarrow \Frac(\mathbb{Q}[V])$ induced by \code{MvPolynomial.rename Subtype.val};
+  \item \code{UsesOnly S}, a subfield of \code{ValField V}, defined as the range of the induced ring homomorphism from $\operatorname{HahnSeries}(\mathbb{R}, \code{CoeffSubfield S})$ into \code{ValField V}.
+\end{itemize}
+Membership $x \in \code{UsesOnly S}$ holds iff every coefficient $x.\code{coeff } a$ lies in \code{CoeffSubfield S} (\code{mem_usesOnly_iff}), forcing $x.\code{leadingCoeff} \in \code{CoeffSubfield S}$ (\code{leadingCoeff_mem_of_usesOnly}).
+
+\begin{theorem}[Fresh-Variable Cancellation Avoidance, \code{val_sum_fresh}]
+\label{thm:val_sum_fresh}
+Let $S \subseteq V$, let $s$ be a finite index set, and let $\eta : \iota \to V$ be injective on $s$ with $\eta(i) \notin S$ for all $i \in s$.
+For any real weights $a : \iota \to \mathbb{R}$ and elements $f : \iota \to \code{ValField V}$ satisfying $f_i \in \code{UsesOnly S}$ for all $i \in s$,
+\[
+  \val\!\left(\sum_{i \in s} \code{var}(\eta_i) \cdot \code{zpow}(a_i) \cdot f_i\right)
+  \;=\;
+  \inf_{i \in s} \bigl(a_i + \val(f_i)\bigr).
 \]
 \end{theorem}
 
-\section{Weighted 3-Server Determinant-Lift Obstruction}
-A natural question is whether the valuation-ring determinant lift of~\cite{CKZ2026} extends directly to the \emph{weighted} $k$-server problem with distinct server weights $w_1 < w_2 < \dots < w_k$.
-We establish a sharp algebraic barrier at $k = 3$.
+\begin{proof}[Proof outline (formalized in \code{KServer/ValuedField.lean})]
+The lower bound $\inf_{i \in s} (a_i + \val(f_i)) \le \val(\sum \cdots)$ is immediate from \code{val_sum_ge}, \code{val_mul}, \code{val_var}, and \code{val_zpow}.
+For the upper bound, when the infimum is a finite real $m$, let $I = \{i \in s \mid a_i + \val(f_i) = m\}$ (nonempty).
+The coefficient of the sum at exponent $m$ equals $\sum_{i \in I} \code{coeffVar}(\eta_i) \cdot (f_i).\code{leadingCoeff}$.
+Each $(f_i).\code{leadingCoeff}$ is a nonzero element of \code{CoeffSubfield S}, hence a ratio $P_i / Q_i$ of polynomials in variables from $S$ with $P_i \ne 0$.
+Clearing the common denominator $Q = \prod_{i \in I} Q_i \in \mathbb{Q}[S] \setminus \{0\}$ reduces nonvanishing of the sum to nonvanishing of $\sum_{i \in I} X_{\eta_i} \cdot R_i \in \mathbb{Q}[V]$, where $R_i \in \mathbb{Q}[S] \setminus \{0\}$.
+Picking any $i_0 \in I$ and a monomial $u$ supported in $S$ with nonzero coefficient in $R_{i_0}$, the monomial $u + e_{\eta_{i_0}}$ has coefficient $(R_{i_0}).\code{coeff}(u) \ne 0$ in the sum because $\eta$ is injective on $I$ and $\eta_i \notin S$ for all $i \in I$ (\code{sum_coeffVar_mul_ne_zero}).
+Hence the coefficient at exponent $m$ is nonzero, so $\val(\sum \cdots) \le m$.
+\end{proof}
 
-\begin{theorem}[Weighted 3-Server Determinant-Lift No-Go]
-Let $(K, \operatorname{val})$ be any valued field and suppose a lifted table $U : X^3 \to K$ factors as a $3\times 3$ determinant $U(x,y,z) = \det(q^{(1)}_x, q^{(2)}_y, q^{(3)}_z)$ with $q^{(j)}_p \in K^3$.
-Then for every fixed $z_0 \in X$, the bilinear slice $M_{z_0}(x,y) = U(x,y,z_0)$ has rank at most $2$ over $K$, and consequently every $3\times 3$ submatrix of its tropicalization $W_t(x,y,z_0) = \operatorname{val}(U(x,y,z_0))$ is tropically singular.
-However, exact integer computation certifies tropically nonsingular $3\times 3$ slices of the true weighted $3$-server work function on:
-\begin{itemize}
-  \item the uniform $7$-point metric $U_7$ with weights $w = (1,2,5)$, $t=8$, request sequence $[5,0,5,2,0,4,4,2]$, $z_0 = 5$, rows $(0,2,3)$, columns $(1,4,6)$ (unique minimum $29 < 30$, gap $1$);
-  \item an explicit $7$-point metric $M_7$ at $t=6$, request sequence $[6,6,1,4,6,3]$, for both $w = (1,2,5)$ (unique minimum $237 < 239$, gap $2$) and $w = (1,4,16)$ (unique minimum $623 < 626$, gap $3$).
+A companion theorem, \code{val_initial_det}, proves that for an injective enumeration $x : \code{Fin k} \to M$ and injective variable assignment $\gamma : \code{Fin k} \times M \to V$, the $k \times k$ determinant $\det\bigl(\code{var}(\gamma(i, x_j)) \cdot \code{zpow}(d(s_i, x_j))\bigr)$ has exact valuation $\min_{\sigma \in S_k} \sum_{i=0}^{k-1} d(s_i, x_{\sigma(i)}) = D(c_0, X)$, because distinct permutations $\sigma \in S_k$ produce distinct multilinear monomials in the variables $\gamma(i, x_{\sigma(i)})$, preventing cancellation among minimum-weight matchings.
+
+\subsection{Matrix Minor Valuations (\texorpdfstring{\code{KServer/MinorVal.lean}}{KServer/MinorVal.lean})}
+
+For any $m \times n$ matrix $G : \code{Matrix } \alpha \; \iota \; (\code{ValField V})$ (with \code{[Fintype} $\alpha$\code{] [DecidableEq} $\alpha$\code{] [Fintype} $\iota$\code{]}), the minimum valuation of maximal minors is defined as
+\[
+  \mu(G) \;:=\; \inf_{f : \alpha \to \iota} \val\bigl(\det(G.\code{submatrix id } f)\bigr) \;\in\; \code{WithTop R}.
+\]
+Notice that quantifying over all functions $f : \alpha \to \iota$ (rather than only injective tuples) is mathematically equivalent—any non-injective $f$ has a repeated column, hence determinant~$0$ and valuation~$\top$, which is the identity for $\inf$—while eliminating injectivity side conditions throughout the library.
+\code{KServer/MinorVal.lean} (\code{256} LOC, \code{12} lemmas) establishes the five algebraic rules governing $\mu$:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Row-equivalence invariance (\code{mu_submatrix_row_equiv}):} $\mu(G.\code{submatrix } e \;\code{id}) = \mu(G)$ for any $e : \alpha' \simeq \alpha$.
+  \item \textbf{Column-surjection invariance (\code{mu_submatrix_col_surj}):} $\mu(G.\code{submatrix id } g) = \mu(G)$ for any surjection $g : \iota' \to \iota$.
+  \item \textbf{Left multiplication (\code{mu_mul_left}):} For a square matrix $A : \code{Matrix } \alpha \; \alpha \; (\code{ValField V})$ with $\det A \ne 0$, $\mu(A \cdot G) = \val(\det A) + \mu(G)$.
+  \item \textbf{Nonnegative-valuation column combinations (\code{mu_le_of_nonneg_comb}):} If every column of $F$ is a linear combination of columns of $G$ with coefficients of valuation $\ge 0$, then $\mu(G) \le \mu(F)$. (Proved via multilinearity of $\det$ in each column, \code{det_mul_col_expand}.)
+  \item \textbf{Block-diagonal and block-triangular splitting:} For a block-diagonal matrix $\operatorname{fromBlocks}(G_1, 0, 0, G_2)$, \code{mu_fromBlocks_zero} proves the exact equality $\mu(\operatorname{fromBlocks}(G_1, 0, 0, G_2)) = \mu(G_1) + \mu(G_2)$ (used in \code{new_potential_ge}). For a square block-upper-triangular submatrix $\left(\begin{smallmatrix} A & B \\ 0 & D \end{smallmatrix}\right)$, \code{val_det_fromBlocks_zero}$_{21}$ gives $\val(\det\left(\begin{smallmatrix} A & B \\ 0 & D \end{smallmatrix}\right)) = \val(\det A) + \val(\det D)$ (used in \code{old_potential_le}).
+\end{enumerate}
+
+\subsection{Algebraic State Evolution (\texorpdfstring{\code{KServer/Lift.lean}}{KServer/Lift.lean})}
+
+To supply fresh variables at every step $t \in \mathbb{N}$ without ever colliding with earlier steps, we instantiate the variable index type as
+\[
+  \code{ServerVar k M} \;:=\; (\code{Fin k} \times M) \;\oplus\; (\mathbb{N} \times M),
+\]
+with $\code{varsUpTo k M t} = \operatorname{inl}(\code{Fin k} \times M) \cup \{\operatorname{inr}(s, x) \mid s < t\}$.
+An algebraic state at step $t$ (\code{LiftState}) is a matrix $Q \in \code{Matrix (Fin k) M (ValField (ServerVar k M))}$ whose entries lie in $\code{UsesOnly (varsUpTo k M t)}$ and whose $k \times k$ minors satisfy
+\[
+  \val\bigl(\det(Q.\code{submatrix id } x)\bigr) \;=\; w_t\bigl(\{x_0, \dots, x_{k-1}\}\bigr)
+  \qquad\text{for all injective } x : \code{Fin k} \to M.
+\]
+
+Advancing from step $t$ to step $t+1$ upon receiving request $r = r_t$ proceeds in two algebraic moves (for $k \ge 2$):
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Determinant-$1$ normalization (\code{exists_det_one_normalize}):} Since every $k$-element configuration has finite work function, the column $v = Q.\code{col } r$ is nonzero (\code{LiftState.col_ne_zero}).
+  For $k \ge 2$ and any nonzero $v \in (\code{UsesOnly S})^k$, there exists $B \in \operatorname{SL}_k(\code{UsesOnly S})$ such that $B v = e_0$.
+  (If $v_0 \ne 0$, one constructs $B$ as a product of a diagonal scaling $\diag(v_0^{-1}, v_0, 1, \dots, 1)$ and lower-triangular shear matrices eliminating $v_1,\dots,v_{k-1}$; if $v_0 = 0$, one first applies a signed swap matrix of determinant~$1$ moving a nonzero entry $v_p$ to coordinate~$0$.)
+  Replacing $Q$ by $\widetilde{Q} = B Q$ preserves all $k \times k$ determinants (since $\det B = 1$), preserves membership in $\code{UsesOnly (varsUpTo k M t)}$, and normalizes $\widetilde{Q}.\code{col } r = e_0$.
+
+  \item \textbf{Row-$0$ replacement (\code{replaceRow0}, \code{det_replaceRow0}, \code{val_det_replaceRow0}):}
+  Define $\delta : M \to \code{ValField (ServerVar k M)}$ by $\delta(r) = 1$ and $\delta(x) = \code{var}(\operatorname{inr}(t, x)) \cdot \code{zpow}(d(r, x))$ for $x \ne r$, and let $Q' = \code{replaceRow0 } \widetilde{Q} \; \delta$ replace row~$0$ of $\widetilde{Q}$ by $\delta$.
+  Expanding $\det(Q'.\code{submatrix id } x)$ by partitioning permutations $\sigma \in S_k$ according to $j = \sigma^{-1}(0)$ yields the exact algebraic recurrence (\code{det_replaceRow0}):
+  \[
+    \det(Q'.\code{submatrix id } x) \;=\; \sum_{j=0}^{k-1} \delta(x_j) \cdot \det\bigl(\widetilde{Q}.\code{submatrix id } (x[j \mapsto r])\bigr).
+  \]
+  If $r = x_{j_0}$ already lies in the image of $x$, all terms with $j \ne j_0$ have a repeated column $r$ and vanish, leaving $\delta(r) \det(\widetilde{Q}.\code{submatrix id } x) = \det(\widetilde{Q}.\code{submatrix id } x)$ of valuation $w_t(X) = w_{t+1}(X)$.
+  If $r \notin \operatorname{im}(x)$, the variables $\operatorname{inr}(t, x_j)$ are pairwise distinct and fresh outside $\code{varsUpTo k M t}$, so Theorem~\ref{thm:val_sum_fresh} (\code{val_sum_fresh}) gives exact valuation $\min_j \bigl(d(r, x_j) + w_t(X - x_j + r)\bigr) = w_{t+1}(X)$.
+\end{enumerate}
+
+Iterating this step via \code{mkLiftStep} defines the full trajectory of lifted states \code{liftSeq : N -> LiftState} for every $k \ge 2$.
+
+\section{Standalone Algebraic Proof of Schl\"afli's Identity}
+\label{sec:symsquare}
+
+To evaluate the terminal potential $\Psi(Q)$ on a $k$-element configuration $X$, one needs Schl\"afli's classical identity $\det(\Sym^2 A) = (\det A)^{k+1}$ for any $k \times k$ matrix $A$.
+Because Mathlib does not currently contain a packaged theorem for the determinant of the symmetric square representation of a matrix, we build a clean, self-contained proof in \code{KServer/SymSquare.lean} (\code{424} LOC, \code{15} theorems and lemmas, $1.27$\,s compile time).
+
+\subsection{Monomial Basis and Quadratic Product}
+
+We index the $\binom{k+1}{2}$-dimensional monomial basis $(e_i e_j)_{0 \le i \le j < k}$ of $\Sym^2(R^k)$ by
+\[
+  \code{Sym2Idx k} \;:=\; \{ p : \code{Fin k} \times \code{Fin k} \mid p.1 \le p.2 \}.
+\]
+For vectors $a, b \in R^k$ over any commutative ring $R$, the symmetric quadratic product $\code{qprod } a \; b : \code{Sym2Idx k} \to R$ is defined by
+\[
+  (\code{qprod } a \; b)(i, j) \;=\;
+  \begin{cases}
+    a_i b_i & \text{if } i = j,\\
+    a_i b_j + a_j b_i & \text{if } i < j.
+  \end{cases}
+\]
+We prove symmetry (\code{qprod_comm}), bilinearity (\code{qprod_smul_left}, \code{qprod_add_left}, and right counterparts), basis action $\code{qprod } e_i \; e_j = e_{(i,j)}$ for $i \le j$ (\code{qprod_single_single}), and the pairing identity (\code{sum_sym2Idx_mul_qprod}): for any symmetric kernel $f(i,j) = f(j,i)$,
+\[
+  \sum_{p \in \code{Sym2Idx k}} f(p_1, p_2) \cdot (\code{qprod } a \; b)(p) \;=\; \sum_{i=0}^{k-1} \sum_{j=0}^{k-1} f(i,j) a_i b_j.
+\]
+The induced linear operator $\code{sym2Map } A : \code{Matrix (Sym2Idx k) (Sym2Idx k) R}$ has column $(i,j)$ equal to $\code{qprod}(A.\code{col } i)(A.\code{col } j)$.
+We verify functoriality directly over arbitrary commutative rings:
+\[
+  (\code{sym2Map } A) *_{\mathrm{vec}} (\code{qprod } a \; b) \;=\; \code{qprod}(A *_{\mathrm{vec}} a)(A *_{\mathrm{vec}} b)
+  \qquad (\code{sym2Map_mulVec_qprod}),
+\]
+\[
+  \code{sym2Map}(A \cdot B) \;=\; \code{sym2Map}(A) \cdot \code{sym2Map}(B)
+  \qquad (\code{sym2Map_mul}).
+\]
+
+\subsection{Proof of \texorpdfstring{$\det(\Sym^2 A) = (\det A)^{k+1}$}{Schlafli's Identity}}
+
+\begin{theorem}[Schl\"afli's Identity, \code{KServer.det_sym2Map}]
+\label{thm:schlafli}
+For every field $K$, every $k \in \mathbb{N}$, and every $A \in \code{Matrix (Fin k) (Fin k) K}$,
+\[
+  \det(\code{sym2Map } A) \;=\; (\det A)^{k+1}.
+\]
+\end{theorem}
+
+\begin{proof}[Proof (as formalized in \code{KServer/SymSquare.lean})]
+By Mathlib's transvection induction lemma (\code{Matrix.diagonal_transvection_induction}) together with multiplicativity of $\det$ and \code{sym2Map} (\code{sym2Map_mul}), it suffices to verify the identity on diagonal matrices and elementary transvections $T = I + c E_{i,j}$ ($i \ne j$).
+
+\emph{Case 1: Diagonal matrices.}
+For $D = \diag(d_0, \dots, d_{k-1})$, the matrix \code{sym2Map D} is diagonal with entry $d_r d_s$ at $(r,s) \in \code{Sym2Idx k}$ (\code{sym2Map_diagonal}).
+We prove directly (\code{prod_sym2Idx_mul_direct}) that
+\[
+  \prod_{0 \le r \le s < k} (d_r d_s) \;=\; \left(\prod_{r=0}^{k-1} d_r\right)^{k+1},
+\]
+because each index $r$ appears twice in the diagonal factor $d_r d_r$ and once in each of the $k-1$ off-diagonal pairs involving $r$, for a total exponent of $2 + (k-1) = k+1$.
+
+\emph{Case 2: Elementary transvections (\code{det_sym2Map_transvection}).}
+For a transvection $T = I + c E_{i,j}$ ($i \ne j$), consider the degree function $\deg : \code{Sym2Idx k} \to \mathbb{N}$ counting how many of the two coordinates $(r,s)$ equal $j$:
+\[
+  \deg(r,s) \;=\; \mathbf{1}_{r = j} + \mathbf{1}_{s = j} \;\in\; \{0, 1, 2\}.
+\]
+The $a$-th column of $T$ is $e_a$ for $a \ne j$ and $e_j + c e_i$ for $a = j$.
+Expanding $\code{qprod}(T.\code{col } a)(T.\code{col } b)$ shows that:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item Every diagonal entry of $\code{sym2Map } T$ equals $1$;
+  \item Every nonzero off-diagonal entry at row $(r,s)$ and column $(a,b)$ satisfies $\deg(r,s) < \deg(a,b)$ (replacing one or both occurrences of $j$ by $i \ne j$ strictly decreases $\deg$).
 \end{itemize}
+Consequently, $\code{sym2Map } T$ is unitriangular with respect to the degree grading $\deg$, so $\det(\code{sym2Map } T) = 1 = (\det T)^{k+1}$: expanding via \code{Matrix.det_apply}, every non-identity permutation $\sigma$ with a nonzero product would satisfy $\sum_p \deg(\sigma p) < \sum_p \deg(p)$, contradicting \code{Equiv.sum_comp} (\code{det_eq_one_of_strict_deg}).
+\end{proof}
+
+\begin{remark}
+Both \code{sym2Map_diagonal}, \code{prod_sym2Idx_mul_direct}, \code{det_sym2Map_transvection}, and \code{sym2Map_mul} are proved over an arbitrary \code{CommRing R}; only the final invocation of Mathlib's \code{Matrix.diagonal_transvection_induction} assumes \code{[Field K]}, which already matches our valued field \code{ValField V}.
+(The identity over arbitrary commutative rings follows immediately by specializing from $\mathbb{Z}[X_{ij}] \subset \Frac(\mathbb{Q}[X_{ij}])$.)
+\end{remark}
+
+\section{Sharper Exact Work-Function Identities and Telescoping Proof}
+\label{sec:potential}
+
+In \code{KServer/Potential.lean} (\code{1,092} LOC, \code{22} theorems and lemmas, \code{10} definitions), we formalize the quadratic potential $\Psi$, prove our two sharper exact equalities (Identities~A and~B), and assemble the complete proof of the $k$-Server Conjecture.
+
+\subsection{Quadratic Potential and Block Matrices}
+
+For a lifted matrix $Q \in \code{Matrix (Fin k) M (ValField V)}$, define the quadratic matrix $\mathcal{Q} = \code{QMat d Q} \in \code{Matrix (Sym2Idx k) (M} \times \code{M) (ValField V)}$ by
+\[
+  \mathcal{Q}_{p,(x,y)} \;=\; \code{zpow}(-d(x,y)) \cdot \code{qprod}(Q.\code{col } x)(Q.\code{col } y)(p),
+\]
+and the potential $\Psi(Q) = \mu(\mathcal{Q}) \in \code{WithTop R}$.
+Indexing columns by all ordered pairs $(x,y) \in M \times M$ (rather than unordered pairs) leaves $\mu(\mathcal{Q})$ unchanged because $(x,y)$ and $(y,x)$ yield identical columns, while simplifying indexing.
+By \code{QMat_mul_left}, $\mathcal{Q}(B Q) = (\code{sym2Map } B) \cdot \mathcal{Q}(Q)$; combined with \code{mu_mul_left} and Theorem~\ref{thm:schlafli}, any determinant-$1$ basis change preserves the potential (\code{potential_mul_left_det_one}):
+\[
+  \det B = 1 \implies \Psi(B Q) = \Psi(Q).
+\]
+
+Now fix a request $r \in M$ and suppose $Q$ has been normalized so that $Q.\code{col } r = e_0$.
+Let $\code{TailIdx k} = \{i \in \code{Fin k} \mid i \ne 0\}$ and $\code{BotSym2Idx k} = \{(i,j) \in \code{Sym2Idx k} \mid i \ne 0\}$ (which automatically forces $j \ne 0$ by \code{botSym2Idx_snd_ne_zero}).
+Define three auxiliary matrices over $\mathbb{K}_V = \code{ValField V}$:
+\begin{align*}
+  H \;=\; \code{HMat d r Q} &\in \mathbb{K}_V^{\code{Fin k} \times M}, & H_{i,x} &= z^{-d(r,x)} Q_{i,x}, \\
+  \widehat{H} \;=\; \code{HHatMat hk d r Q} &\in \mathbb{K}_V^{\code{TailIdx k} \times M}, & \widehat{H}_{i,x} &= z^{-d(r,x)} Q_{i,x} \;\; (i \ne 0), \\
+  \widehat{\mathcal{Q}} \;=\; \code{QHatMat hk d Q} &\in \mathbb{K}_V^{\code{BotSym2Idx k} \times (M \times M)}, & \widehat{\mathcal{Q}}_{p,(x,y)} &= \mathcal{Q}_{p,(x,y)} \;\; (p_1 \ne 0).
+\end{align*}
+Crucially, because row~$0$ never enters $\code{qprod}(q_x)(q_y)(i,j)$ when $i, j \ne 0$, replacing row~$0$ of $Q$ by $\delta$ leaves the bottom block completely invariant:
+\[
+  \code{QHatMat hk d (replaceRow0 hk Q } \delta\code{)} \;=\; \code{QHatMat hk d Q}
+  \qquad (\code{QHatMat_replaceRow0}).
+\]
+
+\subsection{Pre-Step Bound and Exact Identities A and B}
+
+\begin{lemma}[Pre-Step Potential Upper Bound, \code{old_potential_le}]
+\label{lem:old-potential}
+If $Q.\code{col } r = e_0$, then $\Psi(Q) \le \mu(\widehat{\mathcal{Q}}) + \mu(H)$.
+\end{lemma}
+
+\begin{proof}[Proof outline]
+Reorder the rows of $\mathcal{Q}$ via $\code{equivTopBot} : \code{Fin k} \oplus \code{BotSym2Idx k} \simeq \code{Sym2Idx k}$, splitting into rows $(0,j)$ ($0 \le j < k$) and bottom rows $(i,j)$ ($1 \le i \le j < k$).
+Restricting to columns of the form $(r, x)$ gives $\mathcal{Q}_{(0,j),(r,x)} = z^{-d(r,x)} Q_{j,x} = H_{j,x}$ and $\mathcal{Q}_{(i,j),(r,x)} = 0$ for $i \ge 1$ (since $Q.\code{col } r = e_0$).
+Thus the selected square submatrix on columns $\{(r, f_H(j))\} \sqcup \{f_{\mathcal{Q}}(p)\}$ (attaining $\mu(H)$ and $\mu(\widehat{\mathcal{Q}})$, respectively) is block-upper-triangular with diagonal blocks from $H$ and $\widehat{\mathcal{Q}}$, so \code{val_det_fromBlocks_zero}$_{21}$ yields $\Psi(Q) \le \mu(H) + \mu(\widehat{\mathcal{Q}})$.
+\end{proof}
+
+In~\cite{CKZ2026}, the companion results for the post-step potential $\Psi(Q')$ and the extended cost $\ExtCost_t$ are proved as one-sided inequalities ($\mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H}) \le \Psi(Q')$ and $\ExtCost_t + \mu(H) \le \mu(\widehat{H})$).
+During our Lean formalization, we observed that both reverse inequalities also hold unconditionally, yielding exact equalities with zero slack on every step.
+
+\begin{theorem}[Identity~B: Exact Post-Step Potential, \code{new_potential_eq}]
+\label{thm:identity-B}
+Suppose $Q.\code{col } r = e_0$, $\delta(r) = 1$, and $\val(\delta(x)) = d(r,x)$ for all $x \in M$.
+Let $Q' = \code{replaceRow0 hk Q } \delta$. Then
+\[
+  \Psi(Q') \;=\; \mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H}).
+\]
 \end{theorem}
 
 \begin{proof}
-Fixing $q^{(3)}_{z_0} \in K^3$, the map $(u,v) \mapsto \det(u,v,q^{(3)}_{z_0})$ is an alternating bilinear form on $K^3$, represented by a $3\times 3$ skew-symmetric matrix, whose rank is even and hence at most $2$.
-Therefore every $3\times 3$ submatrix of $M_{z_0}$ has vanishing determinant over $K$, which by the ultrametric triangle inequality forces the minimum over all six permutations in its tropicalization to be attained at least twice.
-The script \texttt{verify/\allowbreak weighted\_k3\_\allowbreak obstruction\_cert.py} computes the exact integer work functions and verifies strictly unique permutation minima on $U_7$ and $M_7$.
-(For unequal weights the servers are distinguishable, so $S_3$-symmetrization is invalid.)
+The lower bound $\mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H}) \le \Psi(Q')$ is proved in \code{new_potential_ge}: using the three-block row partition $\code{equivThree} : (\code{Unit} \oplus \code{TailIdx k}) \oplus \code{BotSym2Idx k} \simeq \code{Sym2Idx k}$, every column $(x,y)$ of $\mathcal{Q}(Q')$ can be expressed as a linear combination of the unit column $(r,r)$ (which equals $e_{(0,0)}$), the projected columns of $\widehat{H}$, and the columns of $\widehat{\mathcal{Q}}$, with coefficients of valuation $\ge 0$ (using the triangle inequality $d(r,x) + d(r,y) - d(x,y) \ge 0$ and $\val(\delta(x)) = d(r,x)$).
+Applying \code{mu_le_of_nonneg_comb} and block-triangular determinant expansion gives $\mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H}) \le \Psi(Q')$.
+
+For the reverse inequality $\Psi(Q') \le \mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H})$ (the new half of \code{new_potential_eq}), if either $\mu(\widehat{\mathcal{Q}}) = \top$ or $\mu(\widehat{H}) = \top$ the bound is trivial.
+Otherwise, pick column tuples $f_{\mathcal{Q}} : \code{BotSym2Idx k} \to M \times M$ and $f_H : \code{TailIdx k} \to M$ attaining $\mu(\widehat{\mathcal{Q}})$ and $\mu(\widehat{H})$, respectively.
+Because $\delta(r) = 1$ and $Q.\code{col } r = e_0$, we also have $Q'.\code{col } r = e_0$.
+Define the column tuple $f : (\code{Unit} \oplus \code{TailIdx k}) \oplus \code{BotSym2Idx k} \to M \times M$ by
+\[
+  f(\mathrm{inl}(\mathrm{inl}())) = (r, r), \qquad
+  f(\mathrm{inl}(\mathrm{inr}(j))) = (r, f_H(j)), \qquad
+  f(\mathrm{inr}(p)) = f_{\mathcal{Q}}(p).
+\]
+On rows partitioned by \code{equivThree}, the resulting square submatrix of $\mathcal{Q}(Q')$ is block-upper-triangular:
+\begin{itemize}[leftmargin=1.5em,itemsep=1pt]
+  \item Column $(r,r)$ is $e_{(0,0)}$ (since $d(r,r)=0$ and $Q'.\code{col } r = e_0$);
+  \item Columns $(r, f_H(j))$ vanish on all bottom rows $\code{BotSym2Idx k}$ and equal $\widehat{H}.\code{col}(f_H(j))$ on rows $\code{TailIdx k}$;
+  \item Columns $f_{\mathcal{Q}}(p)$ equal $\widehat{\mathcal{Q}}.\code{col}(f_{\mathcal{Q}}(p))$ on rows $\code{BotSym2Idx k}$ (by \code{QHatMat_replaceRow0}).
+\end{itemize}
+Therefore its determinant equals $1 \cdot \det(\widehat{H}.\code{submatrix id } f_H) \cdot \det(\widehat{\mathcal{Q}}.\code{submatrix id } f_{\mathcal{Q}})$, whose valuation is exactly $\mu(\widehat{H}) + \mu(\widehat{\mathcal{Q}})$.
+Hence $\Psi(Q') \le \mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H})$.
 \end{proof}
 
-By contrast, for weighted $2$-server on $U_3$ with weights $(1,W)$, the verifier \texttt{weighted\_k3\_\allowbreak obstruction\_cert.py} confirms via exact integer Bellman--Ford cycle checks that the ratio $(6W+2)/(W+1)$ is both upper- and lower-tight for every $W \in \{3,4,5,6,7\}$.
+\begin{theorem}[Identity~A: Exact Extended Cost, \code{extended_cost_eq}]
+\label{thm:identity-A}
+Suppose $Q.\code{col } r_t = e_0$ and $\val(\det(Q.\code{submatrix id } x)) = w_t(\operatorname{im}(x))$ for all injective $x : \code{Fin k} \to M$. Then
+\[
+  \ExtCost_t + \mu(H) \;=\; \mu(\widehat{H}).
+\]
+\end{theorem}
 
-\section{Kernel Quarantine and Non-Vacuity Audit}
-All eight Lean files passed an independent out-of-band quarantine audit:
-(i)~zero forbidden tokens (\texttt{sorry}, \texttt{axiom}, \texttt{native\_decide}, \texttt{unsafe}, \texttt{csimp}, \texttt{implemented\_by}, and metaprogramming escape hatches);
-(ii)~fresh compilation from scratch in an offline \texttt{bwrap --unshare-net} sandbox in \texttt{16.74\,s} at default \texttt{200,000} heartbeats;
-(iii)~\texttt{21/21} exported declarations verified at \texttt{trustLevel := 0} with axioms strictly within $\{\texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound}\}$;
-(iv)~\texttt{14/14} core lemmas confirmed on the transitive kernel dependency DAG of the main theorem \texttt{KServer.\allowbreak k\_server\_conjecture\_forall}; and
-(v)~non-vacuity of \texttt{MetricData} and \texttt{WfaTrajectory} witnessed both unconditionally (\texttt{KServer.\allowbreak exists\_wfaTrajectory}) and concretely (\texttt{Audit.lean}).
+\begin{proof}
+The inequality $\ExtCost_t + \mu(H) \le \mu(\widehat{H})$ is established in \code{extended_cost_le}: for any configuration $X$ with injective enumeration $x : \code{Fin k} \to M$ and any $(k-1)$-tuple $y : \code{TailIdx k} \to M$ forming a $(k-1)\times(k-1)$ minor of $\widehat{H}$, Cramer's rule / multilinear column expansion relates $\det(\widehat{H}.\code{submatrix id } y) \cdot \det(Q.\code{submatrix id } x)$ to a sum of products $\det(Q.\code{submatrix id } (x[j \mapsto r_t])) \cdot \det(H.\code{submatrix id } \tilde{y}_j)$, where each summand has valuation bounded below by $(w_{t+1}(X) - w_t(X)) + w_t(X) + \mu(H)$ (using $w_{t+1}(X) \le w_t(X - x_j + r_t) + d(r_t, x_j)$).
+Taking the configuration $X$ attaining $\ExtCost_t$ (\code{exists_config_extCost}) yields $\ExtCost_t + \mu(H) \le \mu(\widehat{H})$.
 
-\begin{thebibliography}{9}
-\bibitem{MMS1988}
-M.~S.~Manasse, L.~A.~McGeoch, and D.~D.~Sleator,
-\emph{Competitive algorithms for on-line problems},
-Proc.\ 20th ACM STOC (1988), 322--333.
+For the reverse inequality $\mu(\widehat{H}) \le \ExtCost_t + \mu(H)$ (the new half of \code{extended_cost_eq}), note first that $\mu(H) \ne \top$ because any enumeration $s$ of $c_0$ gives a nonzero minor of $H$.
+Pick $x : \code{Fin k} \to M$ attaining $\mu(H) = \val(\det(H.\code{submatrix id } x))$.
+Since $\det(H.\code{submatrix id } x) \ne 0$, $x$ is injective, defining a configuration $X = \operatorname{im}(x)$ with
+\[
+  \mu(H) \;=\; w_t(X) - \sum_{j=0}^{k-1} d(r_t, x_j).
+\]
+Now consider two cases:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item If $r_t \in X$, say $x_{j_0} = r_t$, then $d(r_t, x_{j_0}) = 0$ and column $j_0$ of $H.\code{submatrix id } x$ is $e_0$. Expanding $\det(H.\code{submatrix id } x)$ along column $j_0$ yields (up to sign) the $(k-1)\times(k-1)$ minor of $\widehat{H}$ on the remaining $k-1$ points (\code{det_HMat_cons_eq_det_HHatMat}), so $\mu(\widehat{H}) \le \mu(H) \le \ExtCost_t + \mu(H)$ (as $\ExtCost_t \ge 0$).
+  \item If $r_t \notin X$, let $x_{j_0} \in X$ attain $w_{t+1}(X) = w_t(X - x_{j_0} + r_t) + d(r_t, x_{j_0})$ (\code{exists_mem_workStep}).
+  Replacing $x_{j_0}$ by $r_t$ produces a $k$-tuple $\tilde{x}$ enumerating $X' = X - x_{j_0} + r_t$ with column $j_0$ of $H.\code{submatrix id } \tilde{x}$ equal to $e_0$.
+  Expanding along column $j_0$ again gives a $(k-1)\times(k-1)$ minor of $\widehat{H}$ whose valuation satisfies
+  \begin{align*}
+    w_t(X') - \sum_{j \ne j_0} d(r_t, x_j)
+    &\;=\; \bigl(w_t(X') + d(r_t, x_{j_0})\bigr) - \sum_{j=0}^{k-1} d(r_t, x_j) \\
+    &\;=\; w_{t+1}(X) - w_t(X) + \mu(H)
+    \;\le\; \ExtCost_t + \mu(H).
+  \end{align*}
+\end{itemize}
+In both cases $\mu(\widehat{H}) \le \ExtCost_t + \mu(H)$, completing the exact equality.
+\end{proof}
 
-\bibitem{KP1995}
-E.~Koutsoupias and C.~H.~Papadimitriou,
-\emph{On the $k$-server conjecture},
-J.\ ACM \textbf{42}(5) (1995), 971--983.
+\subsection{Boundary Bounds, Telescoping, and Main Theorem}
 
-\bibitem{CKZ2026}
-C.~Coester, E.~Koutsoupias, and C.~Zilles,
-\emph{Proof of the $k$-Server Conjecture},
-arXiv:2609.15979 (2026).
-\end{thebibliography}
+Combining Lemma~\ref{lem:old-potential}, Theorem~\ref{thm:identity-B}, and Theorem~\ref{thm:identity-A} immediately gives the one-step potential inequality (\code{potential_step_bound}):
+\[
+  \ExtCost_t + \Psi_t \;\le\; \ExtCost_t + \mu(\widehat{\mathcal{Q}}) + \mu(H) \;=\; \mu(\widehat{\mathcal{Q}}) + \mu(\widehat{H}) \;=\; \Psi_{t+1}.
+\]
+The two boundary values complete the telescoping argument:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Terminal upper bound (\code{terminal_bound}):} For any configuration $X$ with injective enumeration $x : \code{Fin k} \to M$, let $A = Q.\code{submatrix id } x$ and restrict $\mathcal{Q}(Q)$ to columns $f(i,j) = (x_i, x_j)$ for $(i,j) \in \code{Sym2Idx k}$.
+  Then $\mathcal{Q}(Q).\code{submatrix id } f = (\code{sym2Map } A) \cdot \diag(z^{-d(x_i, x_j)})$, so by Theorem~\ref{thm:schlafli} and \code{sum_sym2Idx_dist_eq_cliqueWeight},
+  \[
+    \Psi(Q) \;\le\; \val\bigl(\det(\code{sym2Map } A)\bigr) - \sum_{0 \le i \le j < k} d(x_i, x_j)
+    \;=\; (k+1)\,w(X) - \cl(X).
+  \]
+  \item \textbf{Initial exact value (\code{initial_potential_eq}):} At $t=0$, applying \code{terminal_bound} to $c_0$ gives $\Psi_0 \le -\cl(c_0)$ since $w_0(c_0) = 0$.
+  Conversely, for every entry $(i,j)$ and every column $(x,y)$, the triangle inequality implies $-d(s_i, s_j) \le -d(x,y) + d(s_i, x) + d(s_j, y)$ and $-d(s_i, s_j) \le -d(x,y) + d(s_j, x) + d(s_i, y)$, forcing every entry of row $(i,j)$ of $\mathcal{Q}_0$ to have valuation at least $-d(s_i, s_j)$.
+  Hence every maximal minor of $\mathcal{Q}_0$ has valuation at least $-\sum_{0 \le i \le j < k} d(s_i, s_j) = -\cl(c_0)$, so $\Psi_0 = -\cl(c_0)$.
+\end{itemize}
+
+Telescoping $\ExtCost_t + \Psi_t \le \Psi_{t+1}$ from $t=0$ to $T$ proves \code{extended_cost_theorem} for $k \ge 2$:
+\[
+  \sum_{t=0}^{T-1} \ExtCost_t \;\le\; (k+1)\,w_T(X) + \cl(c_0) - \cl(X).
+\]
+For $k = 1$, induction on $T$ (using that a single server must visit every request in turn) yields the exact base-case identity (\code{one_server_wfa_exact})
+\[
+  \code{wfaCost W T} + D(C_T, X) \;=\; w_T(X)
+  \qquad\text{for every } X \in \code{Config M 1}.
+\]
+Combining both cases with Lemma~\ref{lem:accounting} yields the sharp bound and the full $k$-Server Conjecture:
+
+\begin{theorem}[Sharp WFA Bound and $k$-Server Conjecture]
+\label{thm:main}
+For every $k \ge 1$, every finite pseudometric space $(M, d)$, every initial configuration $c_0 \in \code{Config M k}$, every request stream $\code{reqs} : \mathbb{N} \to M$, every WFA trajectory $W$, and every horizon $T \in \mathbb{N}$:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item (\code{wfa_sharp_bound}) For every $X \in \code{Config M k}$ with $w_T(X) \le w_T(C_T)$ (in particular, any offline optimal configuration $X_T$ minimizing $w_T$),
+  \[
+    \code{wfaCost W T} \;\le\; k \cdot w_T(X) + \cl(c_0) - \cl(X).
+  \]
+  \item (\code{k_server_conjecture_forall}) Unconditionally, for \emph{every} configuration $X \in \code{Config M k}$,
+  \[
+    \code{wfaCost W T} \;\le\; k \cdot w_T(X) + \cl(c_0).
+  \]
+\end{enumerate}
+\end{theorem}
+
+\section{Weighted 3-Server Determinant-Lift Obstruction and Weighted 2-Server Tightness}
+\label{sec:weighted}
+
+With the unweighted $k$-Server Conjecture settled and mechanized, a natural next frontier is the \emph{weighted} $k$-server problem~\cite{FiatRicklin1994,ChrobakSgall2004,BEK2017,BEKN2018,CV2020,AC2021}, where server $i \in \{1,\dots,k\}$ has positive weight $w_i$ and pays $w_i \cdot d(x,y)$ to move from $x$ to $y$.
+When $w_1 < w_2 < \dots < w_k$, servers are distinguishable and configurations are ordered $k$-tuples $(x_1, \dots, x_k) \in M^k$, with work-function recurrence
+\[
+  W_0(x_1,\dots,x_k) = \sum_{i=1}^k w_i\,d(c_{0,i}, x_i),
+  \qquad
+  W_{t+1}(x_1,\dots,x_k) = \min_{1 \le i \le k} \bigl(W_t(x[i \mapsto r_t]) + w_i\,d(r_t, x_i)\bigr).
+\]
+Does the valuation-ring determinant lift of~\cite{CKZ2026} extend directly to unequal server weights?
+We prove a sharp algebraic barrier at $k = 3$: no $3\times 3$ determinant lift over \emph{any} valued field can represent the weighted $3$-server work function, even on the $7$-point uniform metric $U_7$.
+
+\subsection{Algebraic Rank Obstruction}
+
+Recall that a $3\times 3$ matrix $A = (a_{ij})$ over $\mathbb{R}$ is \emph{tropically singular}~\cite{MaclaganSturmfels2015} if the minimum permutation sum $\min_{\sigma \in S_3} \sum_{i=1}^3 a_{i,\sigma(i)}$ is attained by at least two distinct permutations $\sigma \in S_3$.
+
+\begin{theorem}[Weighted $3$-Server Determinant-Lift No-Go]
+\label{thm:weighted-nogo}
+Let $(K, \val)$ be any valued field and suppose a lifted tensor $U : M^3 \to K$ admits a $3\times 3$ determinant factorization
+\[
+  U(x, y, z) \;=\; \det\bigl(q^{(1)}_x,\; q^{(2)}_y,\; q^{(3)}_z\bigr)
+\]
+for arbitrary vector families $q^{(1)}_x, q^{(2)}_y, q^{(3)}_z \in K^3$.
+Then:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item For every fixed $z_0 \in M$, the bilinear slice matrix $M_{z_0}(x, y) := U(x, y, z_0)$ has $\rank_K(M_{z_0}) \le 2$.
+  \item Consequently, every $3\times 3$ submatrix of its tropicalization $W(x, y, z_0) := \val(U(x, y, z_0)) \in \mathbb{R} \cup \{+\infty\}$ is tropically singular.
+  \item On both the uniform $7$-point metric $U_7$ and an explicit $7$-point integer metric $M_7$, the true weighted $3$-server work function $W_t(x,y,z_0)$ has disjoint $3\times 3$ slice submatrices that are tropically nonsingular. Hence no $3\times 3$ determinant lift exists over any valued field.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For (1), fix $z_0 \in M$ and set $c := q^{(3)}_{z_0} \in K^3$.
+Consider the bilinear form $\omega_c : K^3 \times K^3 \to K$ defined by $\omega_c(u, v) = \det(u, v, c)$.
+Because $\det$ is alternating, $\omega_c(u, u) = 0$ for all $u \in K^3$; equivalently, $\omega_c$ is represented in the standard basis by the $3\times 3$ alternating (zero-diagonal) skew-symmetric matrix
+\[
+  S_c \;=\; \begin{pmatrix} 0 & c_3 & -c_2 \\ -c_3 & 0 & c_1 \\ c_2 & -c_1 & 0 \end{pmatrix},
+\]
+which satisfies $S_c c = 0$ and therefore has $\rank_K(S_c) \le 2$ over every field $K$ regardless of characteristic (if $c = 0$ then $S_c = 0$; if $c \ne 0$ then $\ker(S_c)$ has dimension at least~$1$).
+Since $M_{z_0}(x,y) = (q^{(1)}_x)^\top S_c\, q^{(2)}_y$, we obtain $\rank_K(M_{z_0}) \le \rank_K(S_c) \le 2$.
+
+For (2), let $R = (x_1, x_2, x_3)$ and $C = (y_1, y_2, y_3)$ be any $3$-tuples of points in $M$.
+Because $\rank_K(M_{z_0}) \le 2$, the $3\times 3$ submatrix $N_{ij} = M_{z_0}(x_i, y_j)$ satisfies
+\[
+  0 \;=\; \det(N) \;=\; \sum_{\sigma \in S_3} \operatorname{sgn}(\sigma) \prod_{i=1}^3 N_{i,\sigma(i)}.
+\]
+Suppose for contradiction that a unique permutation $\sigma^* \in S_3$ strictly minimizes $\sum_{i=1}^3 \val(N_{i,\sigma(i)})$.
+Then by the strict ultrametric triangle inequality, $\val(\det(N)) = \sum_{i=1}^3 \val(N_{i,\sigma^*(i)}) < \top$, contradicting $\det(N) = 0$.
+Thus the minimum permutation sum must be attained at least twice, i.e., the tropicalization $(W(x_i, y_j, z_0))_{i,j=1}^3$ is tropically singular.
+
+Part~(3) is established by the exact integer witnesses below, certified by the standalone verifier \code{verify/weighted_k3_obstruction_cert.py}.
+\end{proof}
+
+\begin{remark}[Why Unweighted $3$-Server Escapes the Obstruction]
+In the unweighted $3$-server problem ($w_1 = w_2 = w_3 = 1$), the work function is $S_3$-symmetric and vanishes on coincidences ($x = y$), so fixing $z_0$ leaves a skew-symmetric matrix $M_{z_0}$ whose $3\times 3$ tropical submatrices are indeed always tropically singular (matching the fact that~\cite{CKZ2026} realizes $W_t$ via $3\times 3$ determinants).
+For unequal weights $w_1 < w_2 < w_3$, the servers are distinguishable, so $S_3$-symmetrization is invalid, and as the witnesses below show, even disjoint $7$-point slices ($\{z_0\} \sqcup R \sqcup C$ pairwise distinct) break tropical singularity.
+\end{remark}
+
+\subsection{Exact Integer Witnesses on \texorpdfstring{$U_7$ and $M_7$}{U7 and M7}}
+
+The standalone script \code{verify/weighted_k3_obstruction_cert.py} uses pure Python exact integer arithmetic (zero floating-point operations) to compute $W_t$ from $c_0 = (0, 1, 2)$ and verify the metric axioms alongside all six permutation sums on disjoint $3\times 3$ slices.
+
+\paragraph{Witness 1: Parameter-free uniform metric $U_7$.}
+On $U_7$ ($d(x,y) = 1$ for $x \ne y$) with server weights $w = (1, 2, 5)$ and request sequence $[5, 0, 5, 2, 0, 4, 4, 2]$ ($t = 8$), fixing $z_0 = 5$, rows $R = (0, 2, 3)$, and columns $C = (1, 4, 6)$ (all seven points distinct) yields the exact $3\times 3$ work-function slice
+\[
+  W_8\bigl((0,2,3) \times (1,4,6),\, 5\bigr) \;=\;
+  \begin{pmatrix}
+    10 &  9 & 11 \\
+     9 & 10 & 11 \\
+    10 & 10 & 11
+  \end{pmatrix}.
+\]
+Its six permutation sums are:
+\begin{align*}
+  \sigma = (1,0,2) &: 9 + 9 + 11 = \mathbf{29} \quad (\text{unique minimum}), \\
+  \sigma = (1,2,0),\, (2,0,1) &: 9 + 11 + 10 = 11 + 9 + 10 = 30, \\
+  \sigma = (0,1,2),\, (0,2,1),\, (2,1,0) &: 31.
+\end{align*}
+The strict gap $30 - 29 = 1$ certifies tropical nonsingularity on $U_7$.
+
+\paragraph{Witness 2: Explicit $7$-point integer metric $M_7$.}
+Let $M_7$ be the $7$-point metric generated by Floyd--Warshall shortest paths on the deterministic integer graph (seed~$77$) in \code{verify/weighted_k3_obstruction_cert.py}, with distance matrix
+\[
+  D(M_7) \;=\;
+  \begin{pmatrix}
+    0 &  6 &  7 & 5 &  5 & 5 &  3 \\
+    6 &  0 &  6 & 9 & 10 & 9 &  5 \\
+    7 &  6 &  0 & 4 &  8 & 6 & 10 \\
+    5 &  9 &  4 & 0 &  4 & 2 &  6 \\
+    5 & 10 &  8 & 4 &  0 & 2 &  6 \\
+    5 &  9 &  6 & 2 &  2 & 0 &  4 \\
+    3 &  5 & 10 & 6 &  6 & 4 &  0
+  \end{pmatrix}.
+\]
+With $c_0 = (0,1,2)$ and the $6$-step request sequence $[6, 6, 1, 4, 6, 3]$, fixing $z_0 = 6$, rows $R = (0, 1, 2)$, and columns $C = (3, 4, 5)$ (again all seven points pairwise distinct) certifies tropical nonsingularity simultaneously for two distinct weight profiles:
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item For $w = (1, 2, 5)$:
+  \[
+    W_6\bigl((0,1,2) \times (3,4,5),\, 6\bigr) \;=\;
+    \begin{pmatrix}
+      78 & 76 & 80 \\
+      83 & 78 & 82 \\
+      81 & 79 & 81
+    \end{pmatrix},
+  \]
+  whose identity permutation $\sigma = (0,1,2)$ gives $78 + 78 + 81 = \mathbf{237}$, strictly below the second-smallest sum $239$ (attained by $(0,2,1)$, $(1,2,0)$, and $(2,1,0)$), a gap of~$2$.
+  \item For $w = (1, 4, 16)$ (geometric memory-hierarchy weights):
+  \[
+    W_6\bigl((0,1,2) \times (3,4,5),\, 6\bigr) \;=\;
+    \begin{pmatrix}
+      206 & 206 & 210 \\
+      211 & 208 & 214 \\
+      209 & 209 & 209
+    \end{pmatrix},
+  \]
+  whose identity permutation $\sigma = (0,1,2)$ gives $206 + 208 + 209 = \mathbf{623}$, strictly below the second-smallest sum $206 + 211 + 209 = 626$ (attained by $(1,0,2)$), a gap of~$3$.
+\end{itemize}
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}l c c c c c r r r@{}}
+\toprule
+Metric & Weights $w$ & $t$ & $z_0$ & Rows $R$ & Cols $C$ & Best $\sum$ & 2nd $\sum$ & Gap \\
+\midrule
+$U_7$ & $(1,2,5)$  & 8 & 5 & $(0,2,3)$ & $(1,4,6)$ &  29 &  30 & 1 \\
+$M_7$ & $(1,2,5)$  & 6 & 6 & $(0,1,2)$ & $(3,4,5)$ & 237 & 239 & 2 \\
+$M_7$ & $(1,4,16)$ & 6 & 6 & $(0,1,2)$ & $(3,4,5)$ & 623 & 626 & 3 \\
+\bottomrule
+\end{tabular}
+\caption{Exact integer-certified disjoint $3\times 3$ tropically nonsingular slices of the weighted $3$-server work function ($c_0 = (0,1,2)$, all seven points $\{z_0\} \cup R \cup C$ distinct).}
+\label{tab:weighted-nogo}
+\end{table}
+
+\subsection{Contrast with Weighted \texorpdfstring{$2$-Server on $U_3$}{2-Server on U3}}
+
+Unlike $k = 3$, the weighted $2$-server problem always admits an exact rank-$2$ bilinear valuation lift $U_t(x,y) = \langle p^{(t)}_x, q^{(t)}_y \rangle$ with $p^{(t)}_x, q^{(t)}_y \in K^2$ (since a $2\times 2$ determinant $\det(p_x, q_y)$ imposes no slice-rank obstruction on a $2$-tensor).
+To probe the exact extended-cost behavior of weighted $2$-server WFA on the $3$-point uniform metric $U_3$ with weights $(1, W)$, we construct the full reachable state graph of normalized work functions $w - \min w$ and run exact integer Bellman--Ford negative/positive-cycle tests for the rational ratio $R(W) = (6W+2)/(W+1)$ (multiplying every edge weight by $W+1$ to stay strictly in $\mathbb{Z}$).
+Specifically, on every transition $u \xrightarrow{r} v$ with optimal-cost increment $\Delta\OPT$ and extended cost $\Ext$, we test:
+\begin{enumerate}[leftmargin=1.5em,itemsep=1pt]
+  \item \textbf{Upper tightness:} No positive cycle exists for integer edge weights $(W+1)\Ext - (6W+2)\Delta\OPT$, proving $\limsup (\sum \Ext / \sum \Delta\OPT) \le (6W+2)/(W+1)$.
+  \item \textbf{Lower tightness:} A strictly positive cycle exists at $R(W) - 10^{-3}/(W+1)$ (using integer edge weights $1000(W+1)\Ext - (1000(6W+2)-1)\Delta\OPT$).
+\end{enumerate}
+As Table~\ref{tab:u3-tightness} summarizes, both checks pass for every $W \in \{3,4,5,6,7\}$, giving exact confirmation of the $(6W+2)/(W+1)$ cycle ratio approaching $6$ as $W \to \infty$ (consistent with the classic $5$-competitive bound of Chrobak and Sgall~\cite{ChrobakSgall2004} for $W \ge 3$ after subtracting the $\OPT$ term from extended-cost accounting).
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}r r c r c c@{}}
+\toprule
+$W$ & Reachable States & $R(W) = (6W+2)/(W+1)$ & Decimal & Upper Tight & Lower Tight \\
+\midrule
+3 &  49 & $20/4$ & $5.0000$ & \checkmark & \checkmark \\
+4 & 241 & $26/5$ & $5.2000$ & \checkmark & \checkmark \\
+5 & 133 & $32/6$ & $5.3333$ & \checkmark & \checkmark \\
+6 & 541 & $38/7$ & $5.4286$ & \checkmark & \checkmark \\
+7 & 253 & $44/8$ & $5.5000$ & \checkmark & \checkmark \\
+\bottomrule
+\end{tabular}
+\caption{Exact integer Bellman--Ford tightness verification of the weighted $2$-server extended-cost ratio $R(W) = (6W+2)/(W+1)$ on $U_3$ across $W \in \{3,4,5,6,7\}$ (lower tightness tested at $R(W) - 10^{-3}/(W+1)$).}
+\label{tab:u3-tightness}
+\end{table}
+
+\section{Kernel Quarantine, Proof-Engineering Lessons, and Open Problems}
+\label{sec:engineering}
+
+\subsection{Out-of-Band Kernel Quarantine Audit}
+
+All eight Lean files (\code{3,612} LOC) were subjected to an independent out-of-band quarantine audit verifying five soundness criteria:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Zero forbidden tokens:} Lexical scan confirming zero occurrences of \code{sorry}, \code{axiom}, \code{native_decide}, \code{unsafe}, \code{csimp}, \code{implemented_by}, \code{opaque}, or metaprogramming kernel-bypass hatches across all files.
+  \item \textbf{Offline fresh compilation:} Full clean build inside a network-isolated \code{bwrap --unshare-net} sandbox under Lean~\code{v4.36.0} and Mathlib~\code{fc4f59e5}, completing in $16.74$\,s with zero \code{set_option maxHeartbeats} overrides (strictly within the default \code{200,000}-heartbeat limit per declaration).
+  \item \textbf{Macro-immune \code{trustLevel := 0} axiom inspection:} Out-of-band \code{Lean.importModules} + \code{Lean.collectAxioms} verification confirming that all \code{21/21} exported theorems in \code{Audit.lean} depend strictly on the three standard Lean/Mathlib axioms $\{\code{propext}, \code{Classical.choice}, \code{Quot.sound}\}$.
+  \item \textbf{Load-bearing dependency DAG check:} Transitive kernel constant-dependency inspection confirming that all \code{14/14} core theorems (\code{det_sym2Map}, \code{val_sum_fresh}, \code{val_initial_det}, \code{mu_mul_left}, \code{mu_le_of_nonneg_comb}, \code{mu_fromBlocks_zero}, \code{wfa_accounting}, \code{exists_det_one_normalize}, \code{val_det_replaceRow0}, \code{old_potential_le}, \code{new_potential_eq}, \code{extended_cost_eq}, \code{terminal_bound}, and \code{initial_potential_eq}) lie on the kernel proof DAG of \code{KServer.k_server_conjecture_forall}.
+  \item \textbf{Non-vacuity:} Both unconditional existence (\code{KServer.exists_wfaTrajectory}) and a concrete finite witness (\code{Audit.lean}) are kernel-checked.
+\end{enumerate}
+
+\subsection{Proof-Engineering Lessons}
+
+Three design choices proved decisive in keeping the entire formalization compact (\code{3,612} LOC) and fast ($16.74$\,s, default heartbeats):
+\begin{itemize}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Choosing \code{HahnSeries R} over Laurent series:} Using \code{HahnSeries R} over \code{FractionRing (MvPolynomial V Q)} immediately eliminates rational approximation, scaling denominators, and $\varepsilon$-perturbation arguments, while leveraging Mathlib's built-in \code{Field} and \code{orderTop} instances.
+  \item \textbf{Unconstrained column indexing for $\mu(G)$:} Defining $\mu(G)$ as the infimum of the valuations $\val(\det(G.\code{submatrix id } f))$ over \emph{all} maps $f : \alpha \to \iota$ (rather than only embeddings) avoids carrying injectivity proofs through every block-matrix and column-combination lemma, while automatically excluding singular or repeated-column submatrices via $\val(0) = \top$.
+  \item \textbf{Explicit block equivalences over dependent casts:} Defining small explicit equivalences (\code{equivTopBot}, \code{equivThree}, \code{equivHeadTail}) and keeping \code{QMat} indexed by $M \times M$ instead of unordered pairs eliminated dependent-type transport friction and kept every proof in \code{KServer/Potential.lean} well within the \code{200,000}-heartbeat budget.
+\end{itemize}
+
+\subsection{Open Problems}
+
+Our formalization and obstruction theorem point to four concrete directions for future work:
+\begin{enumerate}[leftmargin=1.5em,itemsep=2pt]
+  \item \textbf{Infinite metric spaces:} Because any finite request sequence $r_0, \dots, r_{T-1}$ and initial configuration $c_0$ only involve a finite subset of points, extending \code{k_server_conjecture_forall} to arbitrary infinite metric spaces reduces to proving that WFA restricted to the finite support $c_0 \cup \{r_0, \dots, r_{T-1}\}$ agrees with WFA on the ambient space (or formalizing the support-restriction lemma directly in Lean~4).
+  \item \textbf{Higher-order or non-determinantal lifts for weighted $k$-server:} Theorem~\ref{thm:weighted-nogo} rules out $3\times 3$ determinant lifts over any valued field for weighted $3$-server. Determining whether higher-rank tensor networks, Pfaffian/permanent lifts, or mixed-discriminant representations can capture weighted $k$-server work functions—and explain the doubly exponential deterministic bounds of~\cite{BEK2017,BEKN2018}—remains open.
+  \item \textbf{Lean~4 mechanization of the weighted $3$-server obstruction:} Translating Theorem~\ref{thm:weighted-nogo} and the exact integer witnesses on $U_7$ and $M_7$ into Lean~4 via \code{decide}/\code{norm_num} certificates would unify the positive ($k$-server) and negative (weighted $3$-server) results in a single verified repository.
+  \item \textbf{Randomized $k$-server conjecture:} Mechanizing randomized competitive bounds (and testing whether non-Archimedean valuation lifts or tropical potentials extend to fractional/randomized $k$-server algorithms) is a natural long-term target for the reusable \code{HahnSeries} library.
+\end{enumerate}
+
+\phantomsection
+\label{sec:disclosure}
+\section*{Authorship, AI-Agent Role, and Reproducibility Disclosure}
+
+\paragraph{Human Author Role (Josh Roberts).}
+Josh Roberts conceived the project, selected the formalization and weighted-obstruction targets, directed the research and proof-engineering strategy, designed and operated the automated discovery and verification pipeline, reviewed all formal statements, mathematical arguments, and framing, and assumes full scholarly accountability for this manuscript.
+
+\paragraph{AI Agent and Automated System Role.}
+Autonomous AI agents—combining custom locally trained reasoning models and verification harnesses developed by the author with frontier LLM assistants (Gemini and Claude)—carried out Lean~4.36 proof-engineering, Mathlib API integration, derivation and verification of Identities~A and~B, construction of the exact integer weighted-$3$-server obstruction and weighted-$2$-server Bellman--Ford verifier, bibliographic verification, and primary drafting of the \LaTeX{} manuscript.
+No mathematical claim relies on unverified AI output: every theorem in Sections~\ref{sec:spec}--\ref{sec:potential} is machine-checked by the Lean~4.36 kernel, and every obstruction witness and tightness claim in Section~\ref{sec:weighted} is verified by zero-float exact integer Python arithmetic.
+
+\paragraph{Code, Machine Verification, and Reproducibility.}
+All Lean~4.36 source files (\code{3,612} LOC, Mathlib commit \code{fc4f59e5}), the \code{Audit.lean} witness and axiom-inspection file, and the standalone zero-dependency Python verifier (\code{verify/weighted_k3_obstruction_cert.py}) are publicly available at \url{https://github.com/jrobert1430-cyber/k-server-conjecture-lean4} under dual licensing (Apache-2.0 for code and verification scripts; CC-BY-4.0 for manuscript prose).
+Full reproduction requires only \code{lake build} (compiles from scratch in $16.74$\,s at default \code{200,000} heartbeats) and \code{python3 verify/weighted_k3_obstruction_cert.py}; no AI model, API key, or network access is needed to reproduce any result.
+
+\bibliographystyle{plainnat}
+\bibliography{references}
 
 \end{document}
